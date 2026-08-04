@@ -1,0 +1,26 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    image: visual-anomaly-api
+    ports:
+      - "8000:8000"
+    volumes:
+      # Fitted artifacts live outside the image. Read-only: the service never writes.
+      - ./artifacts:/artifacts:ro
+    environment:
+      VA_ARTIFACTS_DIR: /artifacts
+
+  ui:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ui
+    image: visual-anomaly-ui
+    ports:
+      - "8501:8501"
+    environment:
+      VA_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy

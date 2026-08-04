@@ -1,0 +1,5 @@
+# The UI talks to the API over HTTP and never loads a model, so it needs neither
+# torch nor the package itself -- just enough to render and post an image.
+streamlit>=1.33
+requests>=2.31
+pillow>=10.2

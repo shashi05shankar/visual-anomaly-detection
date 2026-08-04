@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Dataset: MVTec AD is ~4.9 GB and CC BY-NC-SA licensed. Never committed.
+data/mvtec_anomaly_detection/
+data/*.zip
+data/*.tar.xz
+
+# Trained artifacts are produced by the Kaggle run (~16 MB per category).
+# metrics.json, manifest.json and samples/ ARE committed: they are the evidence
+# behind every number in the README.
+artifacts/**/*.npz
+
+.env
+.DS_Store

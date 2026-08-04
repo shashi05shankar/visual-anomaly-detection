@@ -1,0 +1,35 @@
+# CPU-only inference image.
+#
+# Artifacts are NOT baked in: they are ~250 MB of fitted Gaussians produced by a
+# separate Kaggle run, and they change independently of the code. They are mounted at
+# /artifacts by docker-compose instead, which keeps the image small and lets a new
+# fitting run be swapped in without a rebuild.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    TORCH_HOME=/opt/torch \
+    VA_ARTIFACTS_DIR=/artifacts
+
+WORKDIR /app
+
+COPY docker/requirements-serving.txt ./
+RUN pip install --no-cache-dir -r requirements-serving.txt
+
+# Bake the ImageNet weights into the image. Without this the container would have to
+# reach the internet on its first request -- and if that failed it would be serving
+# scores against a feature space the artifacts were never fitted on.
+RUN python -c "from torchvision.models import resnet18, ResNet18_Weights; \
+    resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)"
+
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-cache-dir --no-deps -e .
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request,sys; \
+    sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"
+
+CMD ["uvicorn", "visual_anomaly.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

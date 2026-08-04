@@ -1,0 +1,16 @@
+# CPU-only wheels. The default PyPI torch wheel drags in the entire CUDA runtime and
+# turns a ~1 GB image into a ~6 GB one, for a service that never touches a GPU.
+--index-url https://download.pytorch.org/whl/cpu
+--extra-index-url https://pypi.org/simple
+
+torch>=2.2
+torchvision>=0.17
+
+numpy>=1.26
+scipy>=1.11
+pillow>=10.2
+scikit-learn>=1.4
+
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
