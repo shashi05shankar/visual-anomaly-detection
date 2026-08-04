@@ -8,18 +8,29 @@ Nothing here is optional-but-nice: **no number reaches the README unless it came
 
 ---
 
-## 1. Push the repo
+## 1. Get the code where Kaggle can reach it
 
-The notebook installs the package from GitHub so that fitting and serving provably run
-the same code. Push first:
+The notebook installs this package rather than pasting its code, so the fitting run and
+the local serving stack provably execute the same source. The install cell tries two
+routes in order and needs no configuration either way.
+
+**Route A — public repo.** Push, and you are done:
 
 ```bash
 git push origin main
 ```
 
-Then edit `REPO_URL` in the first code cell if your fork lives elsewhere. If the repo is
-private, upload it as a Kaggle *Dataset* instead and point `REPO_DIR` at
-`/kaggle/input/<your-dataset>`.
+Edit `REPO_URL` in the first code cell only if your fork lives elsewhere.
+
+**Route B — private repo.** `git clone` inside Kaggle has no credentials, so it will fail
+and the notebook falls back to finding the repo among the attached datasets. To set that
+up: zip the repo (exclude `.venv/`, `artifacts/`, `data/`), then **Add Input → Datasets →
+Upload** it and attach it. The cell locates it by searching `/kaggle/input` for this
+project's `pyproject.toml`, copies it out of the read-only input mount, and installs it.
+
+> Check which case you are in: `git ls-remote --heads origin` succeeding while
+> `https://github.com/<user>/<repo>` returns 404 in a logged-out browser means the repo is
+> **private** — GitHub returns 404 rather than 403 for private repos.
 
 ## 2. Create the notebook
 
