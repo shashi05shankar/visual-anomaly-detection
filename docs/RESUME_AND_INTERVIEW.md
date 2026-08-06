@@ -1,12 +1,12 @@
 # Resume bullets and interview preparation
 
-## Before you use any of this
+## Provenance of every number below
 
-Every `<...>` placeholder below must be filled from `artifacts/metrics.json` after the
-Kaggle run. Run `python scripts/report.py` and copy the numbers. **Do not estimate, do
-not round up, do not quote the PaDiM paper's numbers as if they were yours.** An
-interviewer who asks "how did you get that AUROC?" and hears anything other than "here is
-the metrics file and the notebook that wrote it" has learned something bad about you.
+All figures come from `artifacts/metrics.json`, written by a Kaggle T4 run on
+2026-08-04 covering all 15 MVTec AD categories. Regenerate the tables with
+`python scripts/report.py`; `python scripts/report.py --check README.md` fails if the
+README ever quotes a number the metrics file does not contain. **Do not round up, and do
+not quote the PaDiM paper's numbers as if they were yours.**
 
 ---
 
@@ -17,24 +17,44 @@ the technique.
 
 > **Unsupervised visual defect detection (MVTec AD, 15 categories).** Built an industrial
 > inspection system that trains on defect-free images only — no labelled defects —
-> reaching **\<macro_image_auroc\> image AUROC** and **\<macro_pixel_auroc\> pixel AUROC**
-> across all 15 categories. Modelled a per-patch-position Gaussian over frozen ResNet-18
-> features and scored by Mahalanobis distance; the operating threshold is calibrated on
-> held-out normal images, never on test data.
+> reaching **0.938 image AUROC** and **0.966 pixel AUROC** across all 15 categories.
+> Modelled a per-patch-position Gaussian over frozen ResNet-18 features and scored by
+> Mahalanobis distance; the operating threshold is calibrated on held-out normal images,
+> never on test data.
 
 > Quantified the value of spatial modelling by benchmarking against a matched
 > global-pooled-feature baseline sharing the identical backbone and channel subsample:
-> **+\<macro_auroc_gain_over_baseline\> AUROC** attributable to patch-level modelling alone.
+> **+0.257 AUROC (0.938 vs 0.681)** attributable to patch-level modelling alone.
 
 > Split training from serving across machines: fitting runs on a free Kaggle GPU, while a
-> CPU-only FastAPI + Streamlit + Docker stack serves from ~243 MB of exported numpy
-> artifacts. A test asserts the saved artifacts alone reproduce the reported metrics
-> exactly, so published numbers are reproducible from the repository.
+> CPU-only FastAPI + Streamlit stack serves from 247 MB of exported numpy artifacts.
+> 17 integration tests assert the shipped artifacts alone reproduce every published
+> metric, so the results are verifiable from the repository.
 
 > Halved artifact size and improved numerical stability by storing the Cholesky factor of
-> each covariance rather than its inverse, scoring via triangular solve. 131 tests,
+> each covariance rather than its inverse, scoring via triangular solve. 148 tests,
 > including behavioural checks that the anomaly heatmap is hotter inside ground-truth
 > defect masks than outside.
+
+### If you have room for only one line
+
+> Unsupervised industrial defect detection on MVTec AD (15 categories): 0.938 image AUROC
+> and 0.966 pixel AUROC training on defect-free images only, +0.257 AUROC over a matched
+> global-feature baseline. Kaggle-GPU fitting, CPU-only FastAPI/Streamlit serving, 148 tests.
+
+## Numbers you must be able to defend on sight
+
+| | |
+| --- | --- |
+| Image AUROC (macro, 15 categories) | **0.9376** |
+| Pixel AUROC | **0.9657** |
+| Global-pooled baseline AUROC | **0.6805** (gain **+0.2571**) |
+| Precision / recall at the calibrated threshold | **0.955 / 0.713** |
+| Best / worst category | `carpet` 0.9992 / `screw` 0.7397 |
+| Texture vs object macro AUROC | 0.9708 / 0.9210 |
+
+**Lead with the recall number yourself.** See the question on it below — volunteering a
+known weakness reads as command of the result; being caught by it does not.
 
 ## Where this sits in the portfolio
 
@@ -96,14 +116,39 @@ tight and silently trades precision away in a manner the test set will not expos
 you are in production. In deployment you only have normal parts to calibrate against, so
 this is the protocol that actually transfers.
 
+### "Your recall is only 0.71. Isn't that bad for safety inspection?"
+
+**Raise this before they do.** At the calibrated threshold precision is 0.955 and recall is
+0.713 — very few false alarms, but roughly 29% of defects slip through. The AUROC of 0.938
+says the ranking signal is much stronger than that operating point exploits; the gap is
+the price of setting the threshold at the 99th percentile of normal scores having never
+seen a defect. `pill` is the extreme: precision 1.000, recall 0.206.
+
+The fix is a one-line config change to `threshold_percentile` — but it has to be made
+against a real cost ratio of missed defect versus false stop, and I refuse to tune it
+against the test set, because then I would be reporting a number that does not transfer.
+For a safety-critical line you would drop to the 90th percentile and staff the extra false
+alarms. What I can honestly report is the threshold-free number and the protocol that
+produced the threshold.
+
 ### "Which categories does it do badly on, and why?"
 
-Read the per-category table — do not guess. `screw` is the classic hard one: the defects
-are small, the parts are rotated arbitrarily between images, and PaDiM models each patch
-position independently, which implicitly assumes objects are roughly aligned. When the
-object rotates, position *i* is not the same physical part of the object across images, so
-the per-position Gaussian has to cover every rotation and becomes too permissive. That is
-a genuine limitation of the method, not a tuning failure.
+`screw`, at 0.7397 image AUROC — the worst of the fifteen. The defects are small and the
+parts are photographed at arbitrary rotations, and PaDiM models each patch position
+independently, which implicitly assumes objects are roughly aligned. When the object
+rotates, position *i* is not the same physical part across images, so that position's
+Gaussian has to cover every orientation and becomes too permissive to discriminate. A
+structural limitation of the method, not a tuning failure. Worth adding: its *pixel* AUROC
+is still 0.9728 — when it does fire, it fires in the right place.
+
+### "How much did the patch-level modelling actually buy you?"
+
++0.2571 macro AUROC: 0.9376 against the global-pooled baseline's 0.6805, with identical
+backbone, identical channel subsample, identical Mahalanobis machinery. The sharpest
+evidence is `carpet` and `grid`, where the baseline scores 0.4173 and 0.3208 — *below
+chance*. Average a homogeneous texture over all 784 positions and a scratch contributes a
+vanishing fraction of the mean, so a defective tile's pooled vector looks like a clean
+one's. Pooling does not merely lose the signal, it inverts it.
 
 ### "How would you improve it?"
 
@@ -126,12 +171,18 @@ a fresh process and reproduces the recorded AUROC exactly.
 
 ## Things not to overclaim
 
-- The 28×28 patch grid is coarser than PaDiM's 56×56. Pixel localisation is
-  correspondingly coarser. Say so if pixel AUROC comes up.
-- Thinly-calibrated categories: `toothbrush` has only 60 training images, so its threshold
-  rests on ~6 calibration scores. AUROC is threshold-free and unaffected, but the
-  precision/recall numbers for that category are a weaker estimate. `n_calib_images` is in
-  the metrics file per category — check it before quoting an F1.
+- The 28×28 patch grid is coarser than PaDiM's 56×56, so pixel localisation is
+  correspondingly coarser, and 0.9376 was obtained under that reduced configuration.
+  **Do not quote the paper's headline number from memory as a comparison** — this repo has
+  not reproduced it, and citing a figure you have not verified is the exact failure mode
+  the rest of the project is built to avoid. The defensible statement: "0.9376 at a 28×28
+  grid, chosen to keep the bundle at 247 MB rather than the ~970 MB a 56×56 grid needs at
+  this storage format; a like-for-like comparison means setting `grid_layer='layer1'` and
+  re-running."
+- `toothbrush` is calibrated on **6** images (54 fit / 6 calib), so its threshold is a
+  weak percentile estimate — its 0.909 precision and 1.000 recall are the least reliable
+  cells in the table. AUROC is threshold-free and unaffected. `n_calib_images` is in the
+  metrics file per category; check it before quoting an F1.
 - The MVTec test split is majority-defective, the opposite of a production line. Precision
   in the field would differ; AUROC is the transferable number.
 - Docker: the images are written but were not built on the development machine.
